@@ -747,6 +747,42 @@ class KnovaDhtThermoHygro(KnovaMultiTool):
         super().propagate(None) # is there anything else we should do here?
 
 
+class KnovaChronoSwitch(KnovaMultiTool):
+    def __init__(self, conf):
+        super().__init__(conf)
+        self.chrono = conf.get("chrono")
+        self.levels = conf.get("levels", None)
+        if self.levels is None:
+            self.state = bytearray(1)
+        else:
+            self.state = array.array("f",(-10000.,))
+        self.nd = len(self.chrono)
+        l = len(self.chrono[0])
+        self.ns = 86400//l
+        if self.ns*l != 86400: raise # require an integer number of daily intervals
+        if len(self.chrono) != 7 and len(self.chrono) != 1: raise #daily or weekly
+        for i in self.chrono:
+            if len(i) != l: raise
+            if not i.isdigit(): raise
+        self.updateperiod = conf.get("updateperiod", 8640/l) # 10% precision
+
+
+    def connect(self):
+        super().connect() # call base connect method
+
+    def propagate(self, origin):
+        t = time.gmtime()
+        s = int(self.chrono[t[6]][(t[3]*3600 + t[4]*60 + t[5])//self.ns])
+        if self.levels is not None:
+            s = self.levels[s]
+        if s != self.state[0]:
+            self.state[0] = s
+            super().propagate(origin)
+
+    def periodicupdate(self):
+        self.propagate(None)
+
+
 class KnovaToggleSwitch(KnovaMultiTool):
     def __init__(self, conf):
         super().__init__(conf)
