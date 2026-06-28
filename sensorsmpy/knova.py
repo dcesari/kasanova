@@ -515,7 +515,9 @@ class KnovaMultiTool(KnovaTool):
 class KnovaPushButton(KnovaMultiTool):
     def __init__(self, conf):
         super().__init__(conf)
-        self.pushtype = conf.get("pushtype", "push") # push or release
+        self.pushtype = conf.get("pushtype", "push") # push, release, longpush
+        self.longdur = conf.get("longdur", 2) # minimum long push in s
+        self.longtime = 0
         self.invert = conf.get("invert", False)
         self.pin = machine.Pin(conf["pin"], mode=machine.Pin.IN, pull=machine.Pin.PULL_UP) #...
         self.initdelay = conf.get("initdelay", 0)
@@ -536,15 +538,19 @@ class KnovaPushButton(KnovaMultiTool):
 
     def activate(self):
         super().activate()
-        cond = (self.pushtype == "push") != self.invert
-        if cond:
-            self.pin.irq(handler=self.push, trigger=machine.Pin.IRQ_RISING)
+        if self.pushtype == "longpush":
+            if self.invert:
+                self.pin.irq(handler=self.longpush, trigger=machine.Pin.IRQ_FALLING)
+                self.pin.irq(handler=self.longrel, trigger=machine.Pin.IRQ_RISING)
+            else:
+                self.pin.irq(handler=self.longrel, trigger=machine.Pin.IRQ_RISING)
+                self.pin.irq(handler=self.longpush, trigger=machine.Pin.IRQ_FALLING)
         else:
-            self.pin.irq(handler=self.push, trigger=machine.Pin.IRQ_FALLING)
-
-
-    def propagate(self, origin):
-        super().propagate(origin)
+            cond = (self.pushtype == "push") != self.invert
+            if cond:
+                self.pin.irq(handler=self.push, trigger=machine.Pin.IRQ_RISING)
+            else:
+                self.pin.irq(handler=self.push, trigger=machine.Pin.IRQ_FALLING)
 
     def push(self, pin):
         if self.state[1] == 1:
@@ -552,6 +558,22 @@ class KnovaPushButton(KnovaMultiTool):
             if self.noisefilter(): return
             micropython.schedule(self.propagate, None)
 
+    def longpush(self, pin):
+        if self.state[1] == 1:
+            self.state[0] = 0
+#            if self.noisefilter(): return
+            self.longtime = time.time()
+
+    def longrel(self, pin):
+        if self.state[1] == 1:
+#            if self.noisefilter(): return
+            delta = time.time() - self.longtime
+            if delta < self.longdur:
+                self.state[0] = 1
+            else:
+                if delta > 100: return # wront timing do nothing
+                self.state[0] = 2
+            micropython.schedule(self.propagate, None)
 
     def pushweb(self, req):
         if self.state[1] == 1:
@@ -1167,7 +1189,7 @@ class KnovaRegulator(KnovaMultiTool):
                 newval = min(newval, inp.state[self.inputind]) # define missing
         elif self.inputop == "diff":
             newval = self.ins[1].state[self.inputind] - \
-                self.ins[0].state[self.inputind ] # define missing
+                self.ins[0].state[self.inputind] # define missing
         if self.val is None: # first time, simplified approach
             self.val = newval
             state[0] = int(newval > self.thresh == self.invert)
