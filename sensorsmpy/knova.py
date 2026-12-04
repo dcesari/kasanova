@@ -664,7 +664,6 @@ class KnovaAnalogInput(KnovaMultiTool):
 class KnovaOwBus(KnovaMultiTool):
     def __init__(self, conf):
         super().__init__(conf)
-        import onewire, ds18x20
         self.pin = machine.Pin(conf["pin"], mode=machine.Pin.IN, pull=machine.Pin.PULL_UP) #...
         self.initdelay = conf.get("initdelay", 0)
         self.updateperiod = conf.get("updateperiod", 60)
