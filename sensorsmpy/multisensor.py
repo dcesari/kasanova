@@ -41,7 +41,7 @@ class KnovaWebRequest:
             pass
 
 
-class KNovaWebServer:
+class KnovaWebServer:
     def __init__(self, conf):
         self.webhooks = []
         self.allowip = conf.get("allowip", None)
