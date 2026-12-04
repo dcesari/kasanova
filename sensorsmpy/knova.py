@@ -2,6 +2,7 @@
 
 import math
 import micropython
+import array
 #import sched as micropython
 import machine
 import time
@@ -10,6 +11,7 @@ import network
 import ntptime
 import socket
 import select
+import onewire, ds18x20 # find a better way to import only if needed
 
 
 # tentative main loop, cb must return after a reasonable time
